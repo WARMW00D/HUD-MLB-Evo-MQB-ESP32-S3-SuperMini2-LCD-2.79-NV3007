@@ -70,6 +70,18 @@ static void send_lane2(uint8_t mode, uint8_t count, bool valid_pos, uint8_t side
     send_bap(0x4CBD, p, o);
 }
 
+static void send_distance(bool valid)
+{
+    uint8_t p[8] = { 0xE8, 0x03, 0, 0, 0, 0, 0, valid ? 1 : 0 };
+    send_bap(0x4C92, p, sizeof p);
+}
+
+static void send_maneuver(uint8_t main_element, uint8_t direction)
+{
+    uint8_t p[12] = { main_element, direction, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+    send_bap(0x4C97, p, sizeof p);
+}
+
 static const char *const active_cases[] = {
     "11 01 00 00 04 00 00 01 00 00 00 00 01 00 00 00 00 01 00 00 E0 00 01 00 02",
     "13 01 00 00 03 20 01 E0 01 00 00 E0 00 01 00 02 E0 00 01 00 02",
@@ -184,6 +196,27 @@ int main(void)
     send_lane2(4, 16, true, 0);            /* короткие записи без Sidestreets */
     hud_data_snapshot(&d);
     assert((d.valid & V_LANES) && d.lane_count == 16);
+
+    send_maneuver(0x0D, 0xC0);
+    send_hex(active_cases[8]);
+    send_distance(true);
+    hud_data_snapshot(&d);
+    assert((d.valid & V_LANES) && d.lane_count == 3);
+    send_distance(false);                  /* invalid: маршрут нестабилен — скрыть старый массив */
+    hud_data_snapshot(&d);
+    assert(!(d.valid & V_LANES) && d.lane_count == 0);
+
+    send_hex(active_cases[8]);
+    send_maneuver(0x0D, 0x40);             /* обычная смена манёвра полосы не сбрасывает */
+    hud_data_snapshot(&d);
+    assert((d.valid & V_LANES) && d.lane_count == 3);
+    send_maneuver(0x09, 0);                /* CalcRoute */
+    hud_data_snapshot(&d);
+    assert(!(d.valid & V_LANES) && d.lane_count == 0);
+    send_hex(active_cases[8]);
+    send_maneuver(0x0A, 0);                /* RecalcRoute */
+    hud_data_snapshot(&d);
+    assert(!(d.valid & V_LANES) && d.lane_count == 0);
 
     puts("PASS: LaneGuidance 16 real arrays + LaneGuidance2 synthetic 16 lanes, Pos modes, dual directions, off, malformed");
     return 0;
