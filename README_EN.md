@@ -79,7 +79,7 @@ The HUD passively receives BAP `LaneGuidance` (Navigation_SD, function `0x18`, u
 
 Only `0x18` appeared in the recorded drives; its 16 real arrays are covered by the test. No real `0x3D` frames have been captured yet, so that decoder is tested with synthetic Function Catalogue messages (section 51.7), including 16 lanes, 16 sidestreets per lane and a payload larger than 256 bytes.
 
-When lane guidance is active, the lanes replace the usual distance at the bottom; the distance moves to a free part of the main maneuver arrow in the smaller street font. Recommended lanes are white and the others are grey, with outer non-recommended lanes fading out smoothly. Additional directions are drawn in grey underneath the main direction of the same lane, without resizing the arrows. `LaneGuidanceOnOff = 0`, route completion or a timeout restores the usual distance display.
+When lane guidance is active, the lanes replace the usual distance at the bottom; the distance moves to a free part of the main maneuver arrow in the smaller street font. Recommended lanes are white and the others are grey, with outer non-recommended lanes fading out smoothly. Additional directions are drawn in grey underneath the main direction of the same lane, without resizing the arrows. `LaneGuidanceOnOff = 0`, route completion or a timeout restores the usual distance display. When `ManeuverDescriptor` changes, the previous lane array is hidden immediately so stale directions cannot remain after a reroute. An unchanged repeated descriptor keeps the lanes; a new `LaneGuidance` array makes them visible again.
 
 | | |
 |---|---|
