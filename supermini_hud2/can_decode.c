@@ -492,12 +492,6 @@ static void bap_message(uint16_t hdr, const uint8_t *p, uint16_t n)
     }
     case 0x17: /* ManeuverDescriptor — только Maneuver_1 */
         if (n >= 2) {
-            bool changed = s_data.man_raw_len != n || memcmp(s_data.man_raw, p, n < sizeof s_data.man_raw ? n : sizeof s_data.man_raw) != 0;
-            if (changed) {                         /* старые полосы не относятся к новому манёвру */
-                s_data.lane_count = 0;
-                memset(s_data.lanes, 0, sizeof s_data.lanes);
-                s_last[S_LANES] = 0;
-            }
             s_data.man_main = p[0];
             s_data.man_dir  = p[1];
             s_data.man_z    = n >= 3 ? p[2] : 0;

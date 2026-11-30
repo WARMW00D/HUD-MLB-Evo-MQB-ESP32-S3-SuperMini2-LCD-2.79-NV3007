@@ -70,12 +70,6 @@ static void send_lane2(uint8_t mode, uint8_t count, bool valid_pos, uint8_t side
     send_bap(0x4CBD, p, o);
 }
 
-static void send_maneuver(uint8_t direction)
-{
-    uint8_t p[12] = { 0x0D, direction, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
-    send_bap(0x4C97, p, sizeof p);
-}
-
 static const char *const active_cases[] = {
     "11 01 00 00 04 00 00 01 00 00 00 00 01 00 00 00 00 01 00 00 E0 00 01 00 02",
     "13 01 00 00 03 20 01 E0 01 00 00 E0 00 01 00 02 E0 00 01 00 02",
@@ -190,20 +184,6 @@ int main(void)
     send_lane2(4, 16, true, 0);            /* короткие записи без Sidestreets */
     hud_data_snapshot(&d);
     assert((d.valid & V_LANES) && d.lane_count == 16);
-
-    send_maneuver(0xC0);
-    send_hex(active_cases[8]);
-    hud_data_snapshot(&d);
-    assert((d.valid & V_LANES) && d.lane_count == 3);
-    send_maneuver(0xC0);                   /* повтор без изменений не скрывает полосы */
-    hud_data_snapshot(&d);
-    assert((d.valid & V_LANES) && d.lane_count == 3);
-    send_maneuver(0x40);                   /* новый манёвр: старые полосы скрыть до нового массива */
-    hud_data_snapshot(&d);
-    assert(!(d.valid & V_LANES) && d.lane_count == 0);
-    send_hex(active_cases[8]);
-    hud_data_snapshot(&d);
-    assert((d.valid & V_LANES) && d.lane_count == 3);
 
     puts("PASS: LaneGuidance 16 real arrays + LaneGuidance2 synthetic 16 lanes, Pos modes, dual directions, off, malformed");
     return 0;
