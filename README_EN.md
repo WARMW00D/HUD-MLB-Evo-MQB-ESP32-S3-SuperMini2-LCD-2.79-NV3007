@@ -10,7 +10,7 @@ In 1.6.0, the main maneuver arrow scales to the available space. Side Assist lig
 
 Maneuver arrows, roundabouts and lane arrows are drawn at run time. The Wi-Fi portal saves mirror mode and tank capacity. The default is 54 L. While stopped, the fuel-pump icon shows the estimated liters needed to fill the tank when a valid fuel level is available.
 
-The sketch includes `supermini_hud2/lv_conf.h` with a 48 KiB LVGL heap. For Arduino IDE builds, use the same file beside the installed `lvgl` library directory so that the library and sketch use one configuration.
+The sketch includes `supermini_hud2/lv_conf.h` with a 48 KiB LVGL heap. For Arduino IDE builds, the configuration is already in the `supermini_hud2/` sketch folder alongside `supermini_hud2.ino`.
 
 > [!NOTE]
 > ### A reworked version of [supermini_hud](../HUD-Audi-A4-B9-MLB-Evo-ESP32-S3-SuperMini-LCD-2.79-NV3007-BLE)
