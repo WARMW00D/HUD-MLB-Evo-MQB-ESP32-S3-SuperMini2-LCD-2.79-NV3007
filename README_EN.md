@@ -2,7 +2,7 @@
 
 [Русская версия: README.md](README.md) · Firmware version **1.6.2**
 
-In 1.6.2, the Wi-Fi portal and simulator let you choose triangles or a gradient for Side Assist.
+In 1.6.2, the Wi-Fi portal and simulator let you choose triangles or a gradient for Side Assist. The idea for the gradient came from [Wami](https://github.com/Wami).
 
 In 1.6.1, the small next-maneuver arrow uses the same renderer as the lane-guidance arrows.
 
