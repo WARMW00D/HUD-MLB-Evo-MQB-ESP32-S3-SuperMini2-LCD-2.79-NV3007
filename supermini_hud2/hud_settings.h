@@ -14,6 +14,9 @@ struct HudSettings {
     uint8_t cam_beep;   /* сигнал камеры                   0/1   */
     uint8_t volume;     /* громкость, 0..100 %                   */
     uint8_t ldr;        /* фоторезистор                    0/1   */
+    uint8_t mirror;
+    uint8_t tank_liters;
+    uint8_t swa_gradient;
     uint8_t street;     /* название улицы над стрелкой     0/1   */
 };
 

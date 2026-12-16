@@ -19,6 +19,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <stdbool.h>
+#include <stdatomic.h>
 #include "hud_overspeed.h"
 #include "hud_light.h"
 #include "hud_config.h"
@@ -27,7 +28,7 @@
 #include "hud_data.h"
 #include "vze_table.h"
 #include "hud_min_images.h"
-#include "hud_nav_images.h"
+#include "hud_nav_icons.h"
 #include "psd_speedlimit.h"
 #include "cam_alert.h"
 #include "hud_cams.h"
@@ -64,10 +65,10 @@ extern "C" {
 #define C_YELLOW     0xffc400
 #define C_OBJ_WARN   0xe01414   /* машина впереди при опасной дистанции */
 #define C_OVERSPEED  0xff1a1a   /* обводка скорости при превышении */
-#define C_SWA        0xe22020   /* Side Assist */
+#define C_SWA_TRIANGLE 0xe22020
+#define C_SWA_GLOW   0x7c2418
 #define C_SIGN_RED   0xcc0000
 #define C_SIGN_WARN  0xff8080
-#define C_LANE_GREY  0xb0b4be
 #define C_LANE_DARK  0x46464a
 #define C_CAR_GREY   0x787878
 #define C_UNIT_SPEED 0x969696
@@ -107,19 +108,38 @@ extern "C" {
 #define PREV_RIGHT   152     /* правее — камера / знак                                              */
 #define LANES_X      2
 #define LANES_Y      114
-#define LANES_W      142
+#define LANES_W      HUD_NAV_LANE_CANVAS_W
 #define LANES_H      28
-#define DIST_OVERLAY_BASE 80
+#define NAV_RIGHT    (LANES_X + LANES_W)
+#define SWA_GLOW_W   (HUD_PANEL_W * 112 / 640)
 #define STREET_SPEED 35      /* px/с бегущей строки                                               */
 
 /* ---------- хэндлы ---------- */
 static lv_obj_t *mn_arrow, *mn_arrow2, *mn_dist_num, *mn_dist_unit, *mn_calc, *mn_street;
 static lv_obj_t *mn_lanes;
 static uint8_t mn_lanes_buf[LV_CANVAS_BUF_SIZE_TRUE_COLOR_ALPHA(LANES_W, LANES_H)];
+static const uint8_t img_fuel_icon_map[] = {
+    0x00,0x24,0x45,0x41,0x42,0x42,0x41,0x44,0x2f,0x00,0x00,0x00,0x00,0x02,0x00,0x27,0xea,0xff,0xff,0xff,0xff,0xff,0xff,0xf6,
+    0x3c,0x01,0x66,0x76,0x00,0x04,0x4a,0xff,0xd5,0x9e,0x9f,0x9f,0x9e,0xc6,0xff,0x60,0x0b,0xf8,0xff,0x60,0x00,0x41,0xfe,0x5a,
+    0x00,0x00,0x00,0x00,0x38,0xfe,0x60,0x02,0x46,0xf8,0xfb,0x55,0x42,0xff,0x60,0x08,0x0c,0x0b,0x08,0x41,0xff,0x59,0x00,0x00,
+    0x59,0xfd,0xe1,0x42,0xff,0x56,0x00,0x00,0x00,0x00,0x34,0xff,0x73,0x26,0x1c,0x00,0xf3,0xed,0x45,0xff,0xc5,0x7f,0x81,0x81,
+    0x7f,0xb7,0xff,0xff,0xff,0xf1,0x45,0xe9,0xee,0x47,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xd2,0xd7,0xff,0x73,0xe1,0xf0,
+    0x47,0xff,0xfc,0xfb,0xfb,0xfb,0xfb,0xf8,0xff,0x45,0x65,0xfe,0x6a,0xe2,0xf0,0x47,0xff,0xfe,0xff,0xff,0xff,0xff,0xfb,0xff,
+    0x4f,0x6d,0xff,0x6b,0xe2,0xf0,0x47,0xff,0xfe,0xff,0xff,0xff,0xff,0xfb,0xff,0x4d,0x6c,0xff,0x6d,0xe2,0xee,0x47,0xff,0xfe,
+    0xff,0xff,0xff,0xff,0xfb,0xff,0x4d,0x6c,0xff,0x62,0xdf,0xf6,0x44,0xff,0xfe,0xff,0xff,0xff,0xff,0xfb,0xff,0x4a,0x6d,0xfe,
+    0x9e,0xef,0xcb,0xd2,0xfd,0xfc,0xfd,0xfd,0xfd,0xfd,0xfb,0xfd,0xce,0x52,0xff,0xff,0xff,0x3f,0xff,0xff,0xff,0xff,0xff,0xff,
+    0xff,0xff,0xff,0xff,0x22,0x4b,0x98,0x4f,0x00,0xa5,0xcb,0xca,0xcb,0xcb,0xcb,0xcb,0xc9,0xcb,0xa7,0x0b,0x00,0x00,0x00,0x01,
+};
+static const lv_img_dsc_t img_fuel_icon = {
+    .header.cf = LV_IMG_CF_ALPHA_8BIT, .header.always_zero = 0, .header.reserved = 0,
+    .header.w = 15, .header.h = 16, .data_size = 240, .data = img_fuel_icon_map,
+};
+
+static lv_obj_t *mn_refill_icon, *mn_refill;
 static lv_obj_t *mn_spd, *mn_spd_unit, *mn_spd_ol;   /* mn_spd_ol — красная обводка цифр скорости при превышении: одна надпись шрифтом-маской */
 static lv_obj_t *mn_sign, *mn_sign_lbl, *mn_sign_end, *mn_sign_car_l, *mn_sign_car_r;
 static lv_obj_t *mn_cam_sq, *mn_cam_disc, *mn_cam_lbl, *mn_cam_eye, *mn_cam_dist;
-static lv_obj_t *mn_acc_box, *mn_lane_l, *mn_lane_r, *mn_lead, *mn_arcs, *mn_own, *mn_swa_l, *mn_swa_r;
+static lv_obj_t *mn_acc_box, *mn_lane_l, *mn_lane_r, *mn_lead, *mn_arcs, *mn_own, *mn_swa_glow[2], *mn_swa_triangle[2];
 static lv_obj_t *mn_car_box, *mn_car_part[6], *mn_car_under[6];   /* FL FR RL RR HOOD TRUNK — как биты DOOR_* */
 static lv_obj_t *mn_ps_box, *mn_ps_tri;
 static lv_obj_t *mn_bl_out[2], *mn_bl_fill[2];                        /* поворотники: [0] левый, [1] правый */
@@ -271,40 +291,6 @@ static void fmt_dist(char *b, size_t n, uint32_t x10, uint8_t unit)
         snprintf(b, n, "%lu%s", (unsigned long)(x10 / 10), u);
     else
         snprintf(b, n, "%lu.%lu%s", (unsigned long)(x10 / 10), (unsigned long)(x10 % 10), u);
-}
-
-/* ---------- выбор стрелки по BAP ManeuverDescriptor ----------
-   Direction: 0x00 прямо, 0x40 налево, 0x80 назад, 0xC0 направо.
-   Коды MainElement — из handoff; неизвестные рисуются поворотом по Direction
-   и один раз печатаются в Serial, чтобы дописать таблицу. */
-static const NavImg *nav_pick(const NavSet *set, uint8_t main, uint8_t dir)
-{
-    uint8_t sec = (uint8_t)(((dir + 8) >> 4) & 15);
-    bool    right = dir > 0x80;
-    switch (main) {
-    case 0x00: case 0x01: return NULL;                  /* нет символа / нет данных — ничего не рисуем */
-    case 0x03: return &set->arrived[0];                 /* Arrived               */
-    case 0x09: case 0x0A: return NULL;                  /* расчёт маршрута ("...") */
-    case 0x0B: return &set->turn[0];                     /* FollowStreet          */
-    case 0x0F: return &set->exit[1];                     /* ExitRight             */
-    case 0x10: return &set->exit[0];                     /* ExitLeft              */
-    case 0x13: case 0x14:                               /* Exit: приборка рисует съезд с дороги, а не развилку */
-        if (dir == 0) right = (main == 0x13);
-        return &set->exit[right ? 1 : 0];
-    case 0x15: case 0x16: return &set->round[sec];       /* Roundabout            */
-    case 0x19: return &set->uturn[right ? 1 : 0];        /* U-turn                */
-    case 0x0D: case 0x1C: return &set->turn[sec];       /* Turn / PrepareTurn    */
-    default: {
-#if HUD_LOG_BAP
-        static uint8_t reported[32];                    /* битовая карта 0..255  */
-        if (!(reported[main >> 3] & (1u << (main & 7)))) {
-            reported[main >> 3] |= 1u << (main & 7);
-            arduino_printf("[nav] неизвестный MainElement 0x%02X (dir 0x%02X) — рисую поворотом\n", main, dir);
-        }
-#endif
-        return &set->turn[sec];
-    }
-    }
 }
 
 /* ---------- автояркость по Dimmung_01 ---------- */
@@ -586,28 +572,6 @@ static lv_obj_t *mn_disc(lv_obj_t *parent, int d, int ring, int x, int y)
     return o;
 }
 
-static void lane_blit(int x, int w, uint8_t dir, lv_color_t color)
-{
-    uint8_t sec = (uint8_t)(((dir + 8) >> 4) & 15);
-    const NavImg *ni = &nav_small.turn[sec];
-    int ox = x + (w - NAV_SMALL_W) / 2 + ni->x;
-    int oy = (LANES_H - NAV_SMALL_H) / 2 + ni->y;
-    const int psz = LV_IMG_PX_SIZE_ALPHA_BYTE;
-    for (lv_coord_t sy = 0; sy < ni->img->header.h; sy++) {
-        int dy = oy + sy;
-        if (dy < 0 || dy >= LANES_H) continue;
-        for (lv_coord_t sx = 0; sx < ni->img->header.w; sx++) {
-            int dx = ox + sx;
-            if (dx < 0 || dx >= LANES_W) continue;
-            lv_opa_t opa = lv_img_buf_get_px_alpha(ni->img, sx, sy);
-            if (opa == LV_OPA_TRANSP) continue;
-            int off = (dy * LANES_W + dx) * psz;
-            memcpy(mn_lanes_buf + off, &color, sizeof color);
-            mn_lanes_buf[off + psz - 1] = opa;
-        }
-    }
-}
-
 static uint32_t lanes_hash(const HudData *d)
 {
     uint32_t h = 2166136261u ^ d->lane_count;
@@ -685,7 +649,8 @@ static void mn_lanes_update(const HudData *d, bool show)
             dirs[n++] = l->direction;
             for (uint8_t k = 0; k < n; k++) {
                 if (dirs[k] == 0xFF) continue;
-                lane_blit(x, widths[i], dirs[k], k + 1 == n ? color : lv_color_hex(0x777c85));
+                hud_nav_draw_lane(mn_lanes_buf, LANES_W, LANES_H, x + widths[i] / 2,
+                                  dirs[k], k + 1 == n ? color : lv_color_hex(0x777c85));
             }
         }
         x += widths[i];
@@ -715,16 +680,67 @@ static void mn_lanes_update(const HudData *d, bool show)
     lv_obj_invalidate(mn_lanes);
 }
 
+static lv_point_t mn_nav_position(const lv_area_t *bounds, int left, int right,
+                                  int top, int bottom, int *zoom)
+{
+    int w = lv_area_get_width(bounds), h = lv_area_get_height(bounds);
+    *zoom = LV_MAX(1, LV_MIN((right - left) * LV_IMG_ZOOM_NONE / w,
+                             (bottom - top) * LV_IMG_ZOOM_NONE / h));
+    return (lv_point_t){
+        left + (right - left - w * *zoom / LV_IMG_ZOOM_NONE) / 2 -
+            bounds->x1 * *zoom / LV_IMG_ZOOM_NONE,
+        top + (bottom - top - h * *zoom / LV_IMG_ZOOM_NONE) / 2 -
+            bounds->y1 * *zoom / LV_IMG_ZOOM_NONE
+    };
+}
+
+static bool mn_nav_distance_slot(int x, int w, int base, int ascent, lv_point_t origin, int zoom)
+{
+    const int gap = 3;
+    lv_area_t area = {
+        (x - gap - origin.x) * LV_IMG_ZOOM_NONE / zoom - 1,
+        (base - ascent - gap - origin.y) * LV_IMG_ZOOM_NONE / zoom - 1,
+        (x + w + gap - origin.x) * LV_IMG_ZOOM_NONE / zoom + 1,
+        (base + gap - origin.y) * LV_IMG_ZOOM_NONE / zoom + 1
+    };
+    return hud_nav_rect_clear(&area);
+}
+
+static lv_obj_t *mn_make_swa_glow(lv_obj_t *parent, bool right)
+{
+    lv_obj_t *glow = lv_obj_create(parent);
+    lv_obj_remove_style_all(glow);
+    lv_obj_set_size(glow, SWA_GLOW_W, HUD_PANEL_H);
+    lv_obj_set_pos(glow, right ? HUD_PANEL_W - SWA_GLOW_W : 0, 0);
+    lv_obj_clear_flag(glow, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_bg_opa(glow, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(glow, lv_color_hex(right ? 0 : C_SWA_GLOW), 0);
+    lv_obj_set_style_bg_grad_color(glow, lv_color_hex(right ? C_SWA_GLOW : 0), 0);
+    lv_obj_set_style_bg_grad_dir(glow, LV_GRAD_DIR_HOR, 0);
+    lv_obj_add_flag(glow, LV_OBJ_FLAG_HIDDEN);
+    return glow;
+}
+
+static _Atomic bool g_swa_gradient = HUD_SWA_GRADIENT_DEFAULT;
+
+void hud_set_swa_gradient(bool enabled)
+{
+    atomic_store_explicit(&g_swa_gradient, enabled, memory_order_relaxed);
+}
+
+static _Atomic uint8_t g_tank_liters = HUD_TANK_L;
+
+void hud_set_tank_liters(uint8_t liters) { atomic_store_explicit(&g_tank_liters, liters, memory_order_relaxed); }
+
 static void mn_build(lv_obj_t *scr)
 {
+    if (!hud_nav_icon_init()) arduino_printf("[hud] no PSRAM for navigation sprite\n");
+    mn_swa_glow[0] = mn_make_swa_glow(scr, false);
+    mn_swa_glow[1] = mn_make_swa_glow(scr, true);
     /* левая зона: стрелка манёвра и расстояние */
     mn_arrow = lv_img_create(scr);
-    lv_img_set_src(mn_arrow, nav_big.turn[0].img);
     lv_obj_add_flag(mn_arrow, LV_OBJ_FLAG_HIDDEN);
     mn_arrow2 = lv_img_create(scr);
-    lv_img_set_src(mn_arrow2, nav_big.turn[0].img);
-    lv_obj_set_style_img_recolor(mn_arrow2, lv_color_white(), 0);
-    lv_obj_set_style_img_recolor_opa(mn_arrow2, LV_OPA_COVER, 0);
     lv_obj_add_flag(mn_arrow2, LV_OBJ_FLAG_HIDDEN);
     mn_lanes = lv_canvas_create(scr);
     lv_canvas_set_buffer(mn_lanes, mn_lanes_buf, LANES_W, LANES_H, LV_IMG_CF_TRUE_COLOR_ALPHA);
@@ -773,6 +789,9 @@ static void mn_build(lv_obj_t *scr)
     mn_spd_ol   = mn_label(scr, &hud_font_mspeed_ol, C_OVERSPEED);   /* под белыми цифрами */
     mn_spd      = mn_label(scr, &hud_font_mspeed, 0xffffff);
     mn_spd_unit = mn_label(scr, &hud_font_munit22, C_UNIT_SPEED);
+    mn_refill_icon = mn_img(scr, &img_fuel_icon, 0, 0, C_UNIT_SMALL);
+    mn_refill = mn_label(scr, &hud_font_mstreet, C_UNIT_SMALL);
+    vis(mn_refill, false);
 
     /* знак */
     mn_sign = mn_disc(scr, SIGN_D, SIGN_RING, 0, SIGN_Y);
@@ -826,14 +845,14 @@ static void mn_build(lv_obj_t *scr)
     lv_obj_set_size(mn_acc_box, M_ACC_W, M_ACC_H);
     lv_obj_set_pos(mn_acc_box, ICON_X, ICON_Y);
     lv_obj_clear_flag(mn_acc_box, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
-    mn_lane_l = car_img(mn_acc_box, &img_m_lane_l, M_LANE_L_X, M_LANE_L_Y, C_LANE_GREY);
-    mn_lane_r = car_img(mn_acc_box, &img_m_lane_r, M_LANE_R_X, M_LANE_R_Y, C_LANE_GREY);
+    mn_lane_l = car_img(mn_acc_box, &img_m_lane_l, M_LANE_L_X, M_LANE_L_Y, C_LANE_DARK);
+    mn_lane_r = car_img(mn_acc_box, &img_m_lane_r, M_LANE_R_X, M_LANE_R_Y, C_LANE_DARK);
     mn_lead   = car_img(mn_acc_box, &img_m_lead,   M_LEAD_X,   M_LEAD_Y,   C_GREEN);
     mn_arcs   = car_img(mn_acc_box, &img_m_arcs,   M_ARCS_X,   M_ARCS_Y,   C_GREEN);
     mn_own    = car_img(mn_acc_box, &img_m_own,    M_OWN_X,    M_OWN_Y,    C_GREEN);
     lv_obj_add_flag(mn_acc_box, LV_OBJ_FLAG_HIDDEN);
-    mn_swa_l = mn_img(scr, &img_m_swa, ICON_X + M_SWA_L_X, ICON_Y + M_SWA_Y, C_SWA);
-    mn_swa_r = mn_img(scr, &img_m_swa, ICON_X + M_SWA_R_X, ICON_Y + M_SWA_Y, C_SWA);
+    mn_swa_triangle[0] = mn_img(scr, &img_m_swa, ICON_X + M_SWA_L_X, ICON_Y + M_SWA_Y, C_SWA_TRIANGLE);
+    mn_swa_triangle[1] = mn_img(scr, &img_m_swa, ICON_X + M_SWA_R_X, ICON_Y + M_SWA_Y, C_SWA_TRIANGLE);
     mn_set_num  = mn_label(scr, &hud_font_mdist, 0xffffff);
     mn_set_unit = mn_label(scr, &hud_font_munit20, C_UNIT_SMALL);
     mn_lim = mn_img(scr, &img_m_lim, CX_RIGHT - M_LIM_W / 2, 60, 0xffffff);
@@ -921,6 +940,10 @@ static void mn_speed(const HudData *d, int ov_opa)
         int top = SPD_BASE - mn_ink_up(&hud_font_mspeed, "0");
         int ux = left + w + 5;
         mn_text_at(mn_spd_unit, &hud_font_munit22, u, ux, top + mn_ink_up(&hud_font_munit22, u));
+        if (d->speed_kmh == 0) {
+            lv_obj_set_pos(mn_refill_icon, ux, 43);
+            lv_obj_set_pos(mn_refill, ux + 20, 39);
+        }
     }
     g_row_cx = cx; g_spd_left = left;
 }
@@ -1046,19 +1069,6 @@ static void hud_update_cb(lv_timer_t *t)
     const HudTxt *tx = txt();
     uint16_t lim_kmh_for_speed = 0;
 
-    /* --- название улицы над стрелкой --- */
-    {
-        bool st = g_street_on && (d.valid & V_STREET) && d.street[0] && (d.valid & V_MAN) && d.rg_active == 1;   /* пока идёт ведение по маршруту */
-        if (st) {                                   /* «улица → направление» одной бегущей строкой */
-            char line[112];
-            if (d.signpost[0] && d.street[0]) snprintf(line, sizeof line, "%s  \xE2\x86\x92  %s", d.street, d.signpost);
-            else if (d.signpost[0])           snprintf(line, sizeof line, "\xE2\x86\x92  %s", d.signpost);
-            else                              snprintf(line, sizeof line, "%s", d.street);
-            set_text(mn_street, line);
-        }
-        vis(mn_street, st);
-    }
-
     /* --- яркость --- */
     update_brightness(&d, now);
 
@@ -1163,19 +1173,30 @@ static void hud_update_cb(lv_timer_t *t)
         vis(mn_car_box, doors != 0 && !ps);
 
         bool nav = (d.valid & V_MAN) && d.rg_active == 1 && doors == 0 && !ps;
-        const NavImg *ni = nav ? nav_pick(&nav_big, d.man_main, d.man_dir) : NULL;
+        lv_area_t bounds;
+        bool changed = false;
+        const lv_img_dsc_t *src = nav ? hud_nav_icon(&d, &bounds, &changed) : NULL;
+        bool show = src != NULL;
         bool calc = (d.man_main == 0x09 || d.man_main == 0x0A);
-        static const NavImg *last = NULL;
-        bool show = nav && ni != NULL;
-        if (show && ni != last) {
-            lv_img_set_src(mn_arrow, ni->img);
-            lv_obj_set_pos(mn_arrow, ARROW_X + ni->x, ARROW_Y + ni->y);
-        }
-        last = ni;
-        vis(mn_arrow, show);
         bool lanes_v = show && (d.valid & V_LANES) && d.lane_count > 0;
         mn_lanes_update(&d, lanes_v);
-        static const NavImg *last2 = NULL;
+        bool st = show && g_street_on && (d.valid & V_STREET) && d.street[0];   /* пока идёт ведение по маршруту */
+        if (st) {                                   /* «улица → направление» одной бегущей строкой */
+            char line[112];
+            if (d.signpost[0] && d.street[0]) snprintf(line, sizeof line, "%s  \xE2\x86\x92  %s", d.street, d.signpost);
+            else if (d.signpost[0])           snprintf(line, sizeof line, "\xE2\x86\x92  %s", d.signpost);
+            else                              snprintf(line, sizeof line, "%s", d.street);
+            set_text(mn_street, line);
+        }
+        vis(mn_street, st);
+        vis(mn_arrow, show);
+        const int arrow_top = st ? 26 : 4;
+        const int arrow_bottom = lanes_v ? LANES_Y - 3 : HUD_PANEL_H - 4;
+        int zoom = LV_IMG_ZOOM_NONE;
+        lv_point_t origin = { ARROW_X, ARROW_Y };
+        if (src) {
+            origin = mn_nav_position(&bounds, ARROW_X + 2, NAV_RIGHT - 2, arrow_top, arrow_bottom, &zoom);
+        }
         bool dv = show && (d.valid & V_MDIST);
         if (dv) {
             char s[24];
@@ -1189,32 +1210,76 @@ static void hud_update_cb(lv_timer_t *t)
             if (lanes_v) {
                 set_font(mn_dist_num, &hud_font_mstreet);
                 set_font(mn_dist_unit, &hud_font_mstreet);
-                int uw = mn_text_w(&hud_font_mstreet, unit);
-                int cx = d.man_dir > 0x80 ? 32 : 110;
-                int w = mn_digits(mn_dist_num, &hud_font_mstreet, num, cx - (4 + uw) / 2, DIST_OVERLAY_BASE, &left);
-                mn_text_at(mn_dist_unit, &hud_font_mstreet, unit, left + w + 4, DIST_OVERLAY_BASE);
+                int a, b;
+                mn_ink(&hud_font_mstreet, num, &a, &b);
+                int width = b - a + 4 + mn_text_w(&hud_font_mstreet, unit);
+                int ascent = mn_ink_up(&hud_font_mstreet, num);
+                bool on_left = bounds.x1 + bounds.x2 > src->header.w - 1;
+                const int edge[] = { ARROW_X + 3, NAV_RIGHT - 3 - width };
+                int x = edge[on_left ? 0 : 1];
+                int base = (arrow_top + arrow_bottom) / 2 + 8;
+                const int levels[] = { base, base + 15, base - 15, arrow_bottom - 4 };
+                bool found = false;
+                for (unsigned i = 0; i < sizeof levels / sizeof levels[0] && !found; ++i) {
+                    if (levels[i] - ascent < arrow_top || levels[i] > arrow_bottom) continue;
+                    for (unsigned side = 0; side < 2; ++side) {
+                        int candidate = edge[on_left ? side : 1 - side];
+                        if (!mn_nav_distance_slot(candidate, width, levels[i], ascent, origin, zoom)) continue;
+                        x = candidate;
+                        base = levels[i];
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) {
+                    int bottom = arrow_bottom;
+                    if (width > (NAV_RIGHT - ARROW_X) / 2) {
+                        base = arrow_bottom;
+                        x = (NAV_RIGHT + ARROW_X - width) / 2;
+                        bottom = base - ascent - 4;
+                    }
+                    int l = ARROW_X + 2, r = NAV_RIGHT - 2;
+                    if (bottom == arrow_bottom) {
+                        if (on_left) l = x + width + 4;
+                        else r = x - 4;
+                    }
+                    origin = mn_nav_position(&bounds, l, r, arrow_top, bottom, &zoom);
+                }
+                int w = mn_digits(mn_dist_num, &hud_font_mstreet, num, x + (b - a) / 2, base, &left);
+                mn_text_at(mn_dist_unit, &hud_font_mstreet, unit, left + w + 4, base);
                 vis(mn_arrow2, false);
             } else {
+                int bottom = DIST_BASE - mn_ink_up(&hud_font_mdist, num) - 5;
+                origin = mn_nav_position(&bounds, ARROW_X + 2, NAV_RIGHT - 2, arrow_top, bottom, &zoom);
                 set_font(mn_dist_num, &hud_font_mdist);
                 set_font(mn_dist_unit, &hud_font_munit20);
                 int w = mn_digits(mn_dist_num, &hud_font_mdist, num, CX_LEFT, DIST_BASE, &left);
                 mn_text_at(mn_dist_unit, &hud_font_munit20, unit, left + w + 5, DIST_BASE);
                 /* превью второго манёвра — справа от расстояния (не для «следуй по дороге» и расчёта) */
-                const NavImg *n2 = (d.man2_main != 0x0B) ? nav_pick(&nav_small, d.man2_main, d.man2_dir) : NULL;
+                bool next_changed;
+                lv_area_t next_bounds;
+                const lv_img_dsc_t *next = hud_nav_next_icon(d.man2_main, d.man2_dir, &next_bounds, &next_changed);
                 int px = left + w + 5 + mn_text_w(&hud_font_munit20, unit) + PREV_GAP;
-                if (n2 && px + n2->img->header.w <= PREV_RIGHT) {
-                    if (n2 != last2) {
-                        lv_img_set_src(mn_arrow2, n2->img);
-                        last2 = n2;
-                    }
-                    lv_obj_set_pos(mn_arrow2, px, DIST_BASE - NAV_SMALL_H + n2->y);
+                if (next && px + lv_area_get_width(&next_bounds) <= PREV_RIGHT) {
+                    if (lv_img_get_src(mn_arrow2) != next) lv_img_set_src(mn_arrow2, next);
+                    lv_obj_set_pos(mn_arrow2, px - next_bounds.x1, DIST_BASE - NAV_SMALL_H);
                     vis(mn_arrow2, true);
+                    if (next_changed) lv_obj_invalidate(mn_arrow2);
                 } else vis(mn_arrow2, false);
             }
         } else {
             vis(mn_dist_num, false);
             vis(mn_dist_unit, false);
             vis(mn_arrow2, false);
+        }
+        if (show) {
+            if (lv_img_get_src(mn_arrow) != src) {
+                lv_img_set_src(mn_arrow, src);
+                lv_img_set_pivot(mn_arrow, 0, 0);
+            }
+            if (lv_img_get_zoom(mn_arrow) != zoom) lv_img_set_zoom(mn_arrow, (uint16_t)zoom);
+            lv_obj_set_pos(mn_arrow, origin.x, origin.y);
+            if (changed) lv_obj_invalidate(mn_arrow);
         }
         if (nav && calc) mn_digits(mn_calc, &hud_font_mdist, "...", CX_LEFT, 60, NULL);
         else             vis(mn_calc, false);
@@ -1239,6 +1304,16 @@ static void hud_update_cb(lv_timer_t *t)
 
     /* ====================== центр: скорость, знак / камера ====================== */
     mn_speed(&d, ov_opa);
+    const uint32_t refill_valid = V_SPEED | V_BCFUEL;
+    bool refill = (d.valid & refill_valid) == refill_valid && d.speed_kmh == 0;
+    vis(mn_refill, refill);
+    vis(mn_refill_icon, refill);
+    if (refill) {
+        unsigned tank = atomic_load_explicit(&g_tank_liters, memory_order_relaxed);
+        unsigned liters = (tank * (100u - d.bc_fuel_pct) + 50u) / 100u;
+        snprintf(buf, sizeof buf, "+%u %s", liters, g_lang == HUD_LANG_EN ? "L" : "\xD0\xBB");
+        set_text(mn_refill, buf);
+    }
     {
         bool cam = g_cam_hit;
         vis(mn_cam_sq, cam);
@@ -1290,21 +1365,21 @@ static void hud_update_cb(lv_timer_t *t)
     /* ====================== правая зона: иконка ACC, Side Assist, заданная скорость ====================== */
     {
         bool swa_any = (swa_i | swa_w) != 0;
-        bool icon = lim_on ? swa_any : (acc_on || lka_on || aca_on || obj_warn || swa_any);   /* при лимитере — только серые полосы под Side Assist */
+        bool lanes_on = lka_on || aca_on;
+        bool icon = lanes_on || swa_any || (!lim_on && (acc_on || obj_warn));
         vis(mn_acc_box, icon);
+        vis(mn_lane_l, lanes_on);
+        vis(mn_lane_r, lanes_on);
         if (icon) {
             uint32_t car = acc_on ? (d.acc_status == 3 ? C_GREEN : d.acc_status == 4 ? 0xffffff : C_CAR_GREY) : C_CAR_GREY;
-            uint32_t lane_idle = ((acc_on && d.acc_status >= 3) || swa_any) ? C_LANE_GREY : C_LANE_DARK;   /* Side Assist — серые полосы */
-            for (int side = 0; side < 2; side++) {
-                uint8_t lv  = side ? d.lka_line_r : d.lka_line_l;
-                bool    wr  = d.lka_warn & (side ? 2 : 1);
-                uint32_t col;
+            for (int side = 0; lanes_on && side < 2; side++) {
+                uint8_t line = side ? d.lka_line_r : d.lka_line_l;
+                bool warn = d.lka_warn & (1u << side);
+                uint32_t col = C_GREEN;
                 if (lka_on) {
-                    if (wr || lv == 3)  col = ((now % 500) < 250) ? C_ORANGE : C_LANE_DARK;
-                    else if (lv == 2)   col = C_GREEN;
-                    else                col = C_YELLOW;
-                } else if (aca_on)      col = C_GREEN;
-                else                    col = lane_idle;
+                    if (warn || line == 3) col = ((now % 500) < 250) ? C_ORANGE : C_LANE_DARK;
+                    else if (line != 2)    col = C_YELLOW;
+                }
                 set_img_color(side ? mn_lane_r : mn_lane_l, col);
             }
             bool veh = !lim_on;                          /* при лимитере машин и радара нет — только полосы */
@@ -1315,10 +1390,14 @@ static void hud_update_cb(lv_timer_t *t)
             vis(mn_arcs, veh && arcs);
             if (veh && arcs) set_img_color(mn_arcs, car);
         }
-        bool tl = (swa_i | swa_w) & 1, tr = (swa_i | swa_w) & 2;
-        if (swa_w) { bool ph = (now % 400) < 200; tl = tl && ph; tr = tr && ph; }
-        vis(mn_swa_l, tl);
-        vis(mn_swa_r, tr);
+        bool flash_on = (now % 400) < 200;
+        uint8_t sides = flash_on ? (swa_i | swa_w) : (swa_i & ~swa_w);
+        bool gradient = atomic_load_explicit(&g_swa_gradient, memory_order_relaxed);
+        for (int side = 0; side < 2; ++side) {
+            bool visible = (sides & (1u << side)) != 0;
+            vis(mn_swa_glow[side], gradient && visible);
+            vis(mn_swa_triangle[side], !gradient && visible);
+        }
 
         /* поворотники: такт из 0x366, красные при аварийке */
         {

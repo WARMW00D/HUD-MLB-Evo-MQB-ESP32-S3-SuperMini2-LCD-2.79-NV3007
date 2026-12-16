@@ -243,6 +243,7 @@ Log facts (info-level toggling is visible on all three cars):
 | Passat | `(0,0,0,0,0,1)` 18,531; `(1,0,0,0,1,0)` 1,144; `(0,0,1,0,1,0)` 757 |
 
 ---
+SuperMini2 uses bits 26/42 for steady indication and 27/43 for a flashing warning on the corresponding side. In 1.6.2, the Wi-Fi portal and simulator offer triangles or an edge gradient. Both styles use the same CAN decoding and one-second timeout. See [CAN_INFOTAINMENT.md](../supermini_hud2/CAN_INFOTAINMENT.md).
 
 ## 4. Summary Table for the HUD
 

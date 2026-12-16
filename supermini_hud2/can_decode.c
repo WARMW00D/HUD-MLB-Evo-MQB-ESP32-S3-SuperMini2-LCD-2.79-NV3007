@@ -36,6 +36,7 @@
 #define TO_BRAKE   500
 #define TO_FUEL    3000
 #define TO_RESERVED21   5000
+#define TO_KOMBI_FUEL   5000
 #define TO_BC      60000
 #define TO_RLS     1500
 #define TO_SWA     1000
@@ -49,6 +50,10 @@ static const uint32_t s_timeout[S_COUNT] = {
 };
 
 static HudData      s_data;
+#if HUD_PLATFORM == HUD_PLATFORM_MLB_EVO
+static uint32_t s_kombi_fuel_at;
+static uint8_t s_kombi_fuel_pct;
+#endif
 static uint32_t     s_last[S_COUNT];     /* 0 = никогда / сброшено */
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 
@@ -88,6 +93,12 @@ void hud_data_snapshot(HudData *out)
     uint32_t v = 0;
     for (int i = 0; i < S_COUNT; i++)
         if (s_last[i] && (int32_t)(now - s_last[i]) < (int32_t)s_timeout[i]) v |= (1u << i);
+#if HUD_PLATFORM == HUD_PLATFORM_MLB_EVO
+    if (s_kombi_fuel_at && (int32_t)(now - s_kombi_fuel_at) < TO_KOMBI_FUEL) {
+        out->bc_fuel_pct = s_kombi_fuel_pct;
+        v |= V_BCFUEL;
+    }
+#endif
     taskEXIT_CRITICAL(&s_mux);
     out->valid = v;
 }
@@ -703,6 +714,16 @@ void can_decode_frame(uint32_t id, bool ext, const uint8_t *data, uint8_t dlc)
 
     taskENTER_CRITICAL(&s_mux);
     switch (id) {
+#if HUD_PLATFORM == HUD_PLATFORM_MLB_EVO
+    case 0x6B8: { /* Kombi_03: KBI_Tankfuellstand_Prozent, 18|7 */
+        if (dlc != 8) break;
+        uint8_t pct = sig(d, 18, 7);
+        uint32_t now = hud_now_ms();
+        s_kombi_fuel_pct = pct;
+        s_kombi_fuel_at = pct <= 100 ? (now ? now : 1) : 0;
+        break;
+    }
+#endif
     case 0x30B: /* Kombi_01 */
         s_data.speed_kmh = sig(d, 24, 9);
         touch(S_SPEED);

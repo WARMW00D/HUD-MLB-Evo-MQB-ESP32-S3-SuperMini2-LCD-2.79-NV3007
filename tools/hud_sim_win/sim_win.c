@@ -578,8 +578,8 @@ static void update_status(void)
 /* В машине эти настройки приходят из приложения на Android (BLE); здесь — то же самое в отдельном окне.
    Значения хранятся в hud_sim.ini, секция [hud]. */
 enum { IDS_LANG = 400, IDS_UNITS, IDS_PSD, IDS_VZE, IDS_CAMS, IDS_BEEP, IDS_STREET,
-       IDS_TOL, IDS_VOL, IDS_LDR, IDS_LDRMV, IDS_DEFAULT,
-       IDS_L_TOL = 430, IDS_L_VOL, IDS_L_LDRMV };
+       IDS_TOL, IDS_VOL, IDS_LDR, IDS_LDRMV, IDS_DEFAULT, IDS_MIRROR, IDS_TANK, IDS_SWA_STYLE,
+       IDS_L_TOL = 430, IDS_L_VOL, IDS_L_LDRMV, IDS_L_TANK };
 
 static HWND g_cfg;
 static sim_settings_t g_set;
@@ -595,6 +595,10 @@ static void settings_load(void)
     g_set.cam_beep = GetPrivateProfileIntW(L"hud", L"beep", d.cam_beep, g_ini) != 0;
     g_set.ldr_on = GetPrivateProfileIntW(L"hud", L"ldr", d.ldr_on, g_ini) != 0;
     g_set.street = GetPrivateProfileIntW(L"hud", L"street", d.street, g_ini) != 0;
+    g_set.mirror = GetPrivateProfileIntW(L"hud", L"mirror", d.mirror, g_ini) != 0;
+    g_set.swa_gradient = GetPrivateProfileIntW(L"hud", L"swa_gradient", d.swa_gradient, g_ini) != 0;
+    UINT tank = GetPrivateProfileIntW(L"hud", L"tank", d.tank_liters, g_ini);
+    g_set.tank_liters = (uint8_t)(tank >= 1 && tank <= 120 ? tank : d.tank_liters);
     int v;
     v = (int)GetPrivateProfileIntW(L"hud", L"tol", d.tol, g_ini);      g_set.tol = (uint8_t)(v < 0 ? 0 : v > 100 ? 100 : v);
     v = (int)GetPrivateProfileIntW(L"hud", L"vol", d.volume, g_ini);   g_set.volume = (uint8_t)(v < 0 ? 0 : v > 100 ? 100 : v);
@@ -609,6 +613,9 @@ static void settings_save(void)
     cfg_set_int(L"hud", L"tol", g_set.tol);
     cfg_set_int(L"hud", L"vol", g_set.volume);   cfg_set_int(L"hud", L"ldr", g_set.ldr_on); cfg_set_int(L"hud", L"street", g_set.street);
     cfg_set_int(L"hud", L"ldrmv", g_set.ldr_mv);
+    cfg_set_int(L"hud", L"mirror", g_set.mirror);
+    cfg_set_int(L"hud", L"tank", g_set.tank_liters);
+    cfg_set_int(L"hud", L"swa_gradient", g_set.swa_gradient);
 }
 
 static HWND cfg_ctl(int id) { return GetDlgItem(g_cfg, id); }
@@ -616,6 +623,8 @@ static HWND cfg_ctl(int id) { return GetDlgItem(g_cfg, id); }
 static void cfg_labels(void)
 {
     wchar_t t[96];
+    swprintf(t, 96, TR("Объём бака %u л", "Tank capacity %u L"), (unsigned)g_set.tank_liters);
+    SetWindowTextW(cfg_ctl(IDS_L_TANK), t);
     swprintf(t, 96, TR("Допуск превышения скорости: %d км/ч", "Speed alert tolerance: %d km/h"), g_set.tol);  SetWindowTextW(cfg_ctl(IDS_L_TOL), t);
     swprintf(t, 96, TR("Громкость: %d %% (на ПК условная)", "Volume: %d %% (nominal on PC)"), g_set.volume); SetWindowTextW(cfg_ctl(IDS_L_VOL), t);
     swprintf(t, 96, TR("Напряжение на датчике света: %d мВ", "Light sensor voltage: %d mV"), g_set.ldr_mv); SetWindowTextW(cfg_ctl(IDS_L_LDRMV), t);
@@ -626,11 +635,13 @@ static void cfg_to_ui(void)
     SendMessageW(cfg_ctl(IDS_LANG), CB_SETCURSEL, g_set.lang, 0);
     SendMessageW(cfg_ctl(IDS_UNITS), CB_SETCURSEL, g_set.units, 0);
     struct { int id; uint8_t v; } cb[] = { { IDS_PSD, g_set.psd }, { IDS_VZE, g_set.vze },
-                                           { IDS_CAMS, g_set.cams }, { IDS_BEEP, g_set.cam_beep }, { IDS_STREET, g_set.street }, { IDS_LDR, g_set.ldr_on } };
+                                           { IDS_CAMS, g_set.cams }, { IDS_BEEP, g_set.cam_beep }, { IDS_STREET, g_set.street }, { IDS_LDR, g_set.ldr_on }, { IDS_MIRROR, g_set.mirror } };
     for (size_t i = 0; i < sizeof cb / sizeof cb[0]; i++) SendMessageW(cfg_ctl(cb[i].id), BM_SETCHECK, cb[i].v ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(cfg_ctl(IDS_TOL), TBM_SETPOS, TRUE, g_set.tol);
     SendMessageW(cfg_ctl(IDS_VOL), TBM_SETPOS, TRUE, g_set.volume);
     SendMessageW(cfg_ctl(IDS_LDRMV), TBM_SETPOS, TRUE, g_set.ldr_mv);
+    SendMessageW(cfg_ctl(IDS_TANK), TBM_SETPOS, TRUE, g_set.tank_liters);
+    SendMessageW(cfg_ctl(IDS_SWA_STYLE), CB_SETCURSEL, g_set.swa_gradient, 0);
     cfg_labels();
 }
 
@@ -644,6 +655,9 @@ static void cfg_from_ui(void)
     g_set.cams = cfg_chk(IDS_CAMS); g_set.cam_beep = cfg_chk(IDS_BEEP); g_set.street = cfg_chk(IDS_STREET); g_set.ldr_on = cfg_chk(IDS_LDR);
     g_set.tol = (uint8_t)SendMessageW(cfg_ctl(IDS_TOL), TBM_GETPOS, 0, 0);
     g_set.volume = (uint8_t)SendMessageW(cfg_ctl(IDS_VOL), TBM_GETPOS, 0, 0);
+    g_set.mirror = cfg_chk(IDS_MIRROR);
+    g_set.swa_gradient = SendMessageW(cfg_ctl(IDS_SWA_STYLE), CB_GETCURSEL, 0, 0) == 1;
+    g_set.tank_liters = (uint8_t)SendMessageW(cfg_ctl(IDS_TANK), TBM_GETPOS, 0, 0);
     g_set.ldr_mv = (int)SendMessageW(cfg_ctl(IDS_LDRMV), TBM_GETPOS, 0, 0);
 }
 
@@ -661,9 +675,10 @@ static LRESULT CALLBACK cfg_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
     case WM_COMMAND: {
         int id = LOWORD(wp), code = HIWORD(wp);
         if (id == IDS_DEFAULT) { sim_settings_defaults(&g_set); cfg_to_ui(); sim_settings_apply(&g_set); settings_save(); }
-        else if (id == IDS_LANG || id == IDS_UNITS) { if (code == CBN_SELCHANGE) cfg_changed(); }
+        else if (id == IDS_LANG || id == IDS_UNITS || id == IDS_SWA_STYLE) { if (code == CBN_SELCHANGE) cfg_changed(); }
         else if (id >= IDS_PSD && id <= IDS_STREET) cfg_changed();
-        else if (id == IDS_LDR) cfg_changed();
+        else if (id == IDS_LDR || id == IDS_MIRROR) cfg_changed();
+        else if (id == IDCANCEL) SendMessageW(h, WM_CLOSE, 0, 0);
         return 0;
     }
     case WM_HSCROLL:
@@ -697,9 +712,10 @@ static void settings_window(bool show)
         wc.lpfnWndProc = cfg_proc; wc.hInstance = GetModuleHandleW(NULL); wc.lpszClassName = L"HudSimSettings";
         wc.hCursor = LoadCursorW(NULL, (LPCWSTR)IDC_ARROW); wc.hbrBackground = GetSysColorBrush(COLOR_BTNFACE);
         RegisterClassW(&wc);
-        RECT r = { 0, 0, S(388), S(454) };
-        AdjustWindowRectEx(&r, WS_CAPTION | WS_SYSMENU, FALSE, WS_EX_TOOLWINDOW);
-        g_cfg = CreateWindowExW(WS_EX_TOOLWINDOW, L"HudSimSettings", TR("Настройки HUD (как на Wi-Fi-портале)", "HUD settings (as on the Wi-Fi portal)"), WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN,
+        const DWORD ex = WS_EX_TOOLWINDOW | WS_EX_CONTROLPARENT;
+        RECT r = { 0, 0, S(388), S(500) };
+        AdjustWindowRectEx(&r, WS_CAPTION | WS_SYSMENU, FALSE, ex);
+        g_cfg = CreateWindowExW(ex, L"HudSimSettings", TR("Настройки HUD (как на Wi-Fi-портале)", "HUD settings (as on the Wi-Fi portal)"), WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN,
                                 CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, g_wnd, NULL, GetModuleHandleW(NULL), NULL);
         if (!g_cfg) return;
         cfg_mk(L"STATIC", TR("Язык", "HUD language"), SS_LEFTNOWORDWRAP, 0, 14, 16, 110, 18);
@@ -713,11 +729,18 @@ static void settings_window(bool show)
         cfg_mk(L"BUTTON", TR("Камеры (нужен cams.bin)", "Cameras (needs cams.bin)"), BS_AUTOCHECKBOX | WS_TABSTOP, IDS_CAMS, 14, 124, 350, 20);
         cfg_mk(L"BUTTON", TR("Сигнал при появлении камеры", "Beep when a camera appears"), BS_AUTOCHECKBOX | WS_TABSTOP, IDS_BEEP, 14, 148, 350, 20);
         cfg_mk(L"BUTTON", TR("Название улицы над стрелкой", "Street name above the arrow"), BS_AUTOCHECKBOX | WS_TABSTOP, IDS_STREET, 14, 172, 350, 20);
-        cfg_trackbar(IDS_TOL, IDS_L_TOL, 200, 0, 100, 5);
-        cfg_trackbar(IDS_VOL, IDS_L_VOL, 246, 0, 100, 5);
-        cfg_mk(L"BUTTON", TR("Датчик света (фоторезистор) включён", "Light sensor (photoresistor) enabled"), BS_AUTOCHECKBOX | WS_TABSTOP, IDS_LDR, 14, 296, 350, 20);
-        cfg_trackbar(IDS_LDRMV, IDS_L_LDRMV, 322, 0, 3300, 100);
-        cfg_mk(L"BUTTON", TR("По умолчанию (из hud_config.h)", "Defaults (from hud_config.h)"), BS_PUSHBUTTON | WS_TABSTOP, IDS_DEFAULT, 14, 408, 230, 28);
+        cfg_mk(L"BUTTON", TR("Зеркальный режим", "Mirror mode"), BS_AUTOCHECKBOX | WS_TABSTOP, IDS_MIRROR, 14, 196, 350, 20);
+        cfg_mk(L"STATIC", L"Side Assist", SS_LEFTNOWORDWRAP, 0, 14, 228, 110, 18);
+        c = cfg_mk(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP, IDS_SWA_STYLE, 130, 224, 230, 160);
+        SendMessageW(c, CB_ADDSTRING, 0, (LPARAM)TR("Треугольники", "Triangles"));
+        SendMessageW(c, CB_ADDSTRING, 0, (LPARAM)TR("Градиент", "Gradient"));
+        cfg_trackbar(IDS_TANK, IDS_L_TANK, 252, 1, 120, 10);
+        SendMessageW(cfg_ctl(IDS_TANK), TBM_SETTICFREQ, 10, 0);
+        cfg_trackbar(IDS_TOL, IDS_L_TOL, 298, 0, 100, 5);
+        cfg_trackbar(IDS_VOL, IDS_L_VOL, 344, 0, 100, 5);
+        cfg_mk(L"BUTTON", TR("Датчик света (фоторезистор) включён", "Light sensor (photoresistor) enabled"), BS_AUTOCHECKBOX | WS_TABSTOP, IDS_LDR, 14, 390, 350, 20);
+        cfg_trackbar(IDS_LDRMV, IDS_L_LDRMV, 415, 0, 3300, 100);
+        cfg_mk(L"BUTTON", TR("По умолчанию (из hud_config.h)", "Defaults (from hud_config.h)"), BS_PUSHBUTTON | WS_TABSTOP, IDS_DEFAULT, 14, 464, 230, 28);
         cfg_to_ui();
     }
     ShowWindow(g_cfg, show ? SW_SHOWNORMAL : SW_HIDE);
@@ -1040,6 +1063,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR cmdline, int show)
         MSG msg;
         while (PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE)) {
             if (msg.message == WM_QUIT) return (int)msg.wParam;
+            if (g_cfg && IsWindowVisible(g_cfg) && IsDialogMessageW(g_cfg, &msg)) continue;
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }

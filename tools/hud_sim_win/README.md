@@ -1,5 +1,7 @@
 # HUD Sim — экран HUD Super Mini 2 на ПК (Windows) по логам сниффера
 
+В окне «Настройки HUD» (`M`) доступны зеркальный режим и объём бака (1–120 л). Параметры применяются сразу и сохраняются в `hud_sim.ini`. `Tab` переводит фокус, `Esc` закрывает окно.
+
 [English version: README_EN.md](README_EN.md)
 
 ![Главное окно HUD Sim](screens/sim_window.png)

@@ -1,5 +1,7 @@
 # HUD Sim — the Super Mini 2 HUD screen on a PC (Windows), driven by sniffer logs
 
+HUD settings (`M`) includes Mirror mode and tank capacity (1–120 L). Changes apply immediately and are saved to `hud_sim.ini`. Use `Tab` to move between controls and `Esc` to close the panel.
+
 [Русская версия: README.md](README.md)
 
 ![HUD Sim main window](screens/sim_window.png)

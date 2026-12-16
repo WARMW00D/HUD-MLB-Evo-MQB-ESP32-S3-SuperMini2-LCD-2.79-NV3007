@@ -1,3 +1,4 @@
+#include <atomic>
 #include <Arduino.h>
 #include <Arduino_GFX_Library.h>
 #include "esp_heap_caps.h"
@@ -31,8 +32,15 @@ static Arduino_NV3007 panel(&bus, HUD_LCD_RST, HUD_LCD_ROTATION, false,
 #ifndef HUD_LCD_MIRROR_X
 #define HUD_LCD_MIRROR_X 0
 #endif
-#if HUD_LCD_MIRROR_X
-/* Reverse every row of the strip in place (RGB565, one 16-bit word per pixel). */
+static std::atomic<bool> mirror_requested{HUD_LCD_MIRROR_X != 0};
+static bool mirror_active = HUD_LCD_MIRROR_X != 0;
+
+void lvgl_port_set_mirror(bool enabled)
+{
+    mirror_requested.store(enabled, std::memory_order_relaxed);
+}
+
+/* Reverse every row of the strip in place (RGB565). */
 static void mirror_rows(lv_color_t *pixels, int w, int h)
 {
     uint16_t *p = reinterpret_cast<uint16_t *>(pixels);
@@ -42,7 +50,6 @@ static void mirror_rows(lv_color_t *pixels, int w, int h)
         }
     }
 }
-#endif
 #if HUD_PERF_LOG
 static volatile int64_t g_t_queued;
 static volatile uint32_t g_xfer_us_sum, g_xfer_cnt, g_bytes_sum;
@@ -135,12 +142,9 @@ static void flush_cb(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t *pixe
         pixels[w * h - 1].full = (c >> 8) | (c << 8);
     }
 #endif
-#if HUD_LCD_MIRROR_X
-    mirror_rows(pixels, w, h);
-    const int x0 = (HUD_PANEL_W - 1 - area->x2) + g_x_start, x1 = (HUD_PANEL_W - 1 - area->x1) + g_x_start;
-#else
-    const int x0 = area->x1 + g_x_start, x1 = area->x2 + g_x_start;
-#endif
+    if (mirror_active) mirror_rows(pixels, w, h);
+    const int x0 = g_x_start + (mirror_active ? HUD_PANEL_W - 1 - area->x2 : area->x1);
+    const int x1 = x0 + w - 1;
     const int y0 = HUD_VIEW_Y + area->y1 + g_y_start, y1 = HUD_VIEW_Y + area->y2 + g_y_start;
     slot_cmd(0, 0x2A);  slot_d16x2(1, x0, x1);
     slot_cmd(2, 0x2B);  slot_d16x2(3, y0, y1);
@@ -231,14 +235,9 @@ static void flush_cb(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t *pixe
         pixels[i].full = (c >> 8) | (c << 8);
     }
 #endif
-#if HUD_LCD_MIRROR_X
-    mirror_rows(pixels, w, h);
-    panel.draw16bitRGBBitmap(HUD_PANEL_W - 1 - area->x2, HUD_VIEW_Y + area->y1,
-                            reinterpret_cast<uint16_t *>(pixels), w, h);
-#else
-    panel.draw16bitRGBBitmap(area->x1, HUD_VIEW_Y + area->y1,
-                            reinterpret_cast<uint16_t *>(pixels), w, h);
-#endif
+    if (mirror_active) mirror_rows(pixels, w, h);
+    const int x = mirror_active ? HUD_PANEL_W - 1 - area->x2 : area->x1;
+    panel.draw16bitRGBBitmap(x, HUD_VIEW_Y + area->y1, reinterpret_cast<uint16_t *>(pixels), w, h);
 #if HUD_PERF_LOG
     g_xfer_us_sum += (uint32_t)(esp_timer_get_time() - t0);
     g_xfer_cnt++;
@@ -280,6 +279,11 @@ static void lvgl_task(void *)
         const uint32_t flushes0 = g_xfer_cnt;
         const int64_t th0 = esp_timer_get_time();
 #endif
+        bool mirror = mirror_requested.load(std::memory_order_relaxed);
+        if (mirror != mirror_active) {
+            mirror_active = mirror;
+            lv_obj_invalidate(lv_scr_act());
+        }
         uint32_t wait = lv_timer_handler();
 #if HUD_PERF_LOG
         perf_after_handler(flushes0, (uint32_t)(esp_timer_get_time() - th0));

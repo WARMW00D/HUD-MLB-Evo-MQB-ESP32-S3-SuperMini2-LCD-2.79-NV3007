@@ -68,6 +68,9 @@ int sim_platform(void) { return s_plat; }
 uint32_t sim_fb[SIM_W * SIM_H];
 volatile bool sim_fb_dirty;
 int sim_backlight = -1;
+static bool s_mirror;
+static bool s_swa_gradient = HUD_SWA_GRADIENT_DEFAULT;
+static uint8_t s_tank_liters = HUD_TANK_L;
 
 static uint32_t s_refr_n, s_refr_px;
 void sim_refresh_stats(uint32_t *refreshes, uint32_t *pixels, uint32_t *lv_ms)
@@ -82,8 +85,10 @@ static void flush_cb(lv_disp_drv_t *drv, const lv_area_t *a, lv_color_t *px)
     s_refr_px += (uint32_t)(a->x2 - a->x1 + 1) * (uint32_t)(a->y2 - a->y1 + 1);
     if (lv_disp_flush_is_last(drv)) s_refr_n++;
     for (int y = a->y1; y <= a->y2; y++) {
-        uint32_t *dst = sim_fb + y * SIM_W + a->x1;
-        for (int x = a->x1; x <= a->x2; x++, px++) *dst++ = lv_color_to32(*px) & 0x00FFFFFFu;
+        uint32_t *row = sim_fb + y * SIM_W;
+        for (int x = a->x1; x <= a->x2; ++x, ++px) {
+            row[s_mirror ? SIM_W - 1 - x : x] = lv_color_to32(*px) & 0x00FFFFFFu;
+        }
     }
     sim_fb_dirty = true;
     lv_disp_flush_ready(drv);
@@ -208,6 +213,8 @@ void sim_settings_defaults(sim_settings_t *c)
     c->tol = HUD_OVERSPEED_TOL_KMH; c->cams = HUD_CAMS_ON; c->cam_beep = HUD_CAM_BEEP; c->street = HUD_STREET_ON;
     c->volume = (uint8_t)((HUD_SOUND_DUTY_PCT > 50 ? 50 : HUD_SOUND_DUTY_PCT) * 2);
     c->ldr_on = HUD_LDR_ON; c->ldr_mv = 1200;
+    c->mirror = HUD_LCD_MIRROR_X; c->tank_liters = HUD_TANK_L;
+    c->swa_gradient = HUD_SWA_GRADIENT_DEFAULT;
 }
 
 void sim_settings_apply(const sim_settings_t *c)
@@ -217,6 +224,14 @@ void sim_settings_apply(const sim_settings_t *c)
     hud_set_overspeed_tol(c->tol);
     hud_set_cams(c->cams != 0); hud_set_cam_beep(c->cam_beep != 0); hud_set_street(c->street != 0);
     hud_sound_set_volume(c->volume);
+    s_tank_liters = c->tank_liters;
+    hud_set_tank_liters(s_tank_liters);
+    s_swa_gradient = c->swa_gradient != 0;
+    hud_set_swa_gradient(s_swa_gradient);
+    if (s_mirror != (c->mirror != 0)) {
+        s_mirror = c->mirror != 0;
+        lv_obj_invalidate(lv_scr_act());
+    }
     s_ldr_on = c->ldr_on != 0; s_ldr_mv = c->ldr_mv;
 }
 
@@ -227,6 +242,8 @@ void sim_settings_read(sim_settings_t *c)       /* что сейчас в HUD */
     c->tol = hud_get_overspeed_tol();
     c->cams = hud_get_cams(); c->cam_beep = hud_get_cam_beep(); c->street = hud_get_street();
     c->volume = hud_sound_volume();
+    c->mirror = s_mirror; c->tank_liters = s_tank_liters;
+    c->swa_gradient = s_swa_gradient;
     c->ldr_on = s_ldr_on; c->ldr_mv = s_ldr_mv;
 }
 

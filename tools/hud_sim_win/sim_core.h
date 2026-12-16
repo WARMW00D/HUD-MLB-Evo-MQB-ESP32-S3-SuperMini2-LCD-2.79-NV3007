@@ -45,6 +45,9 @@ typedef struct {
     uint8_t tol;         /* допуск превышения скорости, км/ч */
     uint8_t cams, cam_beep;
     uint8_t street;      /* название улицы над стрелкой */
+    uint8_t mirror;
+    uint8_t tank_liters;
+    uint8_t swa_gradient;
     uint8_t volume;      /* громкость 0..100 */
     uint8_t ldr_on;      /* фоторезистор включён */
     int     ldr_mv;      /* напряжение на нём, мВ (на ПК датчика нет — задаётся вручную) */

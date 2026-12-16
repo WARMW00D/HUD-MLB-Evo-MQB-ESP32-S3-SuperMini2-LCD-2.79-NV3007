@@ -7,8 +7,8 @@
 /* Внутренняя версия прошивки: major.minor.fix. Менять только эти три числа,
    строка версии для баннера и README собирается из них. */
 #define HUD_FW_VERSION_MAJOR  1
-#define HUD_FW_VERSION_MINOR  5
-#define HUD_FW_VERSION_FIX    0
+#define HUD_FW_VERSION_MINOR  6
+#define HUD_FW_VERSION_FIX    2
 #define HUD_FW_STR_(x) #x
 #define HUD_FW_STR(x)  HUD_FW_STR_(x)
 #define HUD_FW_VERSION_STRING HUD_FW_STR(HUD_FW_VERSION_MAJOR) "." HUD_FW_STR(HUD_FW_VERSION_MINOR) "." HUD_FW_STR(HUD_FW_VERSION_FIX)
@@ -99,6 +99,7 @@
 #define HUD_CAMS                  1
 #define HUD_CAMS_ON               1      /* камеры показываются по умолчанию */
 
+#define HUD_SWA_GRADIENT_DEFAULT 1
 #define HUD_LEFT_HAND_TRAFFIC     0      /* 1 — левостороннее движение (кольца и развороты lht) */
 #define HUD_CAM_TYPE_MASK         0x001  /* какие типы камер: бит = индекс типа в cams.bin.
                                             0 = стационарные камеры, 8 = посты ДПС, остальные — см. tools/gen_cams.py */

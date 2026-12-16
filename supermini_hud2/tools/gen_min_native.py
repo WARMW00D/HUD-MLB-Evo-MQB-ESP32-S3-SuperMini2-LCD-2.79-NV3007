@@ -2,12 +2,12 @@
 """
 gen_min_native.py — ресурсы минимального режима supermini_hud2 в НАТИВНЫХ координатах панели 428x142.
 Геометрия утверждена по превью v13: левая/центральная/правая зоны уменьшены в 0.74, нижний ряд (знак, камера) — в 1.073.
-Выход (в папку скетча): hud_min_images.c/.h, hud_nav_images.c/.h, hud_font_m*.c
-Запуск:  python3 tools/gen_min_native.py [images|nav|fonts ...]
-Нужны: Pillow, fontTools, lv_font_conv (npm i -g lv_font_conv); arrows/arrows.bin и hud_images.c-источник иконок
+Выход (в папку скетча): hud_min_images.c/.h, hud_font_m*.c
+Запуск:  python3 tools/gen_min_native.py [images|fonts ...]
+Нужны: Pillow, fontTools, lv_font_conv (npm i -g lv_font_conv); и hud_images.c-источник иконок
 (tools/icons_src.c — 8-битные маски img_sign_car, img_cam_icon, img_limiter).
 """
-import os, re, sys, struct, subprocess
+import os, re, sys, subprocess
 from PIL import Image, ImageDraw
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -122,95 +122,6 @@ def gen_images():
         h.write("\n#endif\n")
     print("images ok, data", tot, "bytes; SWA x", sl, sr)
 
-# ------------------------------------------------------------------ навигация: последние кадры arrows.bin, 0.74
-sys.path.insert(0, HERE)
-def gen_nav():
-    import gen_nav_last as N
-    A = N.Anim(os.path.join(HERE, "arrows", "arrows.bin"))
-    pal = [(A.pal[i * 4 + 2], A.pal[i * 4 + 1], A.pal[i * 4], A.pal[i * 4 + 3]) for i in range(16)]   # R,G,B,A
-    comp = [tuple(c[j] * c[3] // 255 for j in range(3)) for c in pal]          # на чёрном
-    def frame_img(name, k):
-        raw = A.frame(name, k); w, h = A.w, A.h; st = (w + 1) // 2
-        im = Image.new("RGB", (w, h), (0, 0, 0)); px = im.load()
-        for y in range(h):
-            for x in range(w):
-                v = (raw[y * st + x // 2] >> (4 if x % 2 == 0 else 0)) & 15
-                if v: px[x, y] = comp[v]
-        return im
-    cache = {}
-    def idx_img(name, k):
-        key = (name, k)
-        if key in cache: return cache[key]
-        im = frame_img(name, k)
-        im = im.resize((round(A.w * S), round(A.h * S)), Image.LANCZOS)
-        w, h = im.size; px = im.load()
-        idx = [[0] * w for _ in range(h)]
-        for y in range(h):
-            for x in range(w):
-                r, g, b = px[x, y]
-                if max(r, g, b) < 10: continue
-                best, bd = 1, 1 << 30
-                for i in range(1, 16):
-                    c = comp[i]; dd = (c[0] - r) ** 2 + (c[1] - g) ** 2 + (c[2] - b) ** 2
-                    if dd < bd: bd, best = dd, i
-                idx[y][x] = best
-        ys = [y for y in range(h) if any(idx[y])]; xs = [x for x in range(w) if any(idx[y][x] for y in range(h))]
-        x0, x1, y0, y1 = min(xs), max(xs) + 1, min(ys), max(ys) + 1
-        x0 -= x0 % 2
-        if (x1 - x0) % 2: x1 += 1
-        out = bytearray()
-        for y in range(y0, y1):
-            for x in range(x0, x1, 2):
-                a = idx[y][x] if x < w else 0; b2 = idx[y][x + 1] if x + 1 < w else 0
-                out.append((a << 4) | b2)
-        cache[key] = ("nav_f_%s%s" % (name, "" if k < 0 else "_%d" % k), bytes(out), x0, y0, x1 - x0, y1 - y0)
-        return cache[key]
-    tables = {
-        "nav_turn": [N.big_name("turn", s_) for s_ in range(16)],
-        "nav_round_rht": [N.big_name("round", s_, 0) for s_ in range(16)],
-        "nav_round_lht": [N.big_name("round", s_, 1) for s_ in range(16)],
-        "nav_exit": [N.big_name("exit", 0), N.big_name("exit", 1)],
-        "nav_uturn": [N.big_name("uturn", 0), N.big_name("uturn", 1)],
-        "nav_arrived": [N.big_name("arrived")],
-    }
-    tables["nav_fork"] = tables["nav_exit"]
-    for ks in tables.values():
-        for k in ks: idx_img(*k)
-    palblob = bytearray()
-    for i in range(16):
-        r, g, b, a = pal[i]
-        palblob += bytes((b, g, r, 0 if i == 0 else 255))     # BGRA, индекс 0 прозрачный, остальные непрозрачные (фон чёрный)
-        # палитру кладём как есть (композит на чёрном уже в индексах)
-    # цвета палитры: композит на чёрном
-    palblob = bytearray()
-    for i in range(16):
-        r, g, b = comp[i]
-        palblob += bytes((b, g, r, 0 if i == 0 else 255))
-    tot = 0
-    with open(os.path.join(OUT, "hud_nav_images.c"), "w") as f:
-        f.write("/* Сгенерировано tools/gen_min_native.py — не править вручную */\n")
-        f.write('#define LV_LVGL_H_INCLUDE_SIMPLE\n#include "lvgl.h"\n#include "hud_config.h"\n#include "hud_nav_images.h"\n\n')
-        f.write("/* Последний кадр анимации манёвра (arrows.bin), уменьшен до 0.74, индексная 4-бит картинка: палитра 16 x BGRA, затем пиксели */\n")
-        for key, (n, data, x, y, w, h) in cache.items():
-            blob = bytes(palblob) + data; tot += len(blob)
-            f.write(carray(n, blob))
-            f.write(f"static const lv_img_dsc_t img_{n} = {{\n    .header.cf = LV_IMG_CF_INDEXED_4BIT, .header.always_zero = 0, .header.reserved = 0,\n"
-                    f"    .header.w = {w}, .header.h = {h}, .data_size = {len(blob)}, .data = {n}_map,\n}};\n\n")
-        for name, ks in tables.items():
-            f.write(f"static const NavImg {name}[{len(ks)}] = {{\n")
-            for k in ks:
-                n, data, x, y, w, h = cache[k]; f.write(f"    {{ &img_{n}, {x}, {y} }},\n")
-            f.write("};\n")
-        f.write("#if HUD_LEFT_HAND_TRAFFIC\n#define nav_round nav_round_lht\n#else\n#define nav_round nav_round_rht\n#endif\n\n")
-        f.write("const NavSet nav_big = { nav_turn, nav_round, nav_exit, nav_fork, nav_uturn, nav_arrived };\n")
-    with open(os.path.join(OUT, "hud_nav_images.h"), "w") as f:
-        f.write("/* Сгенерировано tools/gen_min_native.py — не править вручную */\n#ifndef HUD_NAV_IMAGES_H\n#define HUD_NAV_IMAGES_H\n#include \"lvgl.h\"\n\n"
-                f"#define NAV_AREA_W {round(A.w * S)}\n#define NAV_AREA_H {round(A.h * S)}\n\n"
-                "typedef struct { const lv_img_dsc_t *img; int16_t x, y; } NavImg;   /* x,y — смещение картинки в области стрелки */\n"
-                "typedef struct { const NavImg *turn, *round, *exit, *fork, *uturn, *arrived; } NavSet;\n\n"
-                "extern const NavSet nav_big;   /* turn[16] — сектор 22.5 град против часовой от «прямо»; round[16]; exit/fork/uturn: [0] налево, [1] направо */\n\n#endif\n")
-    print("nav ok", len(cache), "images,", tot, "bytes, area", round(A.w * S), "x", round(A.h * S))
-
 # ------------------------------------------------------------------ шрифты
 FD = os.path.join(HERE, "fonts")
 OVER = os.path.join(FD, "Overpass-Medium.ttf"); OVER_SQ = os.path.join(FD, "Overpass-Medium-sq90.ttf")
@@ -278,8 +189,7 @@ def gen_fonts(only=()):
 
 if __name__ == "__main__":
     args = sys.argv[1:]
-    what = [a for a in args if a in ("images", "nav", "fonts")] or ["images", "nav", "fonts"]
+    what = [a for a in args if a in ("images", "fonts")] or ["images", "fonts"]
     names = [a for a in args if a.startswith("hud_font_")]
     if "images" in what: gen_images()
-    if "nav" in what: gen_nav()
     if "fonts" in what: gen_fonts(names)

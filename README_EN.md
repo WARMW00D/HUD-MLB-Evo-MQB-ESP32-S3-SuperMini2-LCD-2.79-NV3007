@@ -1,6 +1,16 @@
 # supermini_hud2
 
-[Русская версия: README.md](README.md) · Firmware version **1.5.0**
+[Русская версия: README.md](README.md) · Firmware version **1.6.2**
+
+In 1.6.2, the Wi-Fi portal and simulator let you choose triangles or a gradient for Side Assist.
+
+In 1.6.1, the small next-maneuver arrow uses the same renderer as the lane-guidance arrows.
+
+In 1.6.0, the main maneuver arrow scales to the available space. Side Assist lights the screen edges with a gradient. Lane markings in the assistance panel appear when Lane Assist or ACC lane centering is active. The arrow buffer uses 42 KiB of PSRAM and is allocated before loading `cams.bin`.
+
+Maneuver arrows, roundabouts and lane arrows are drawn at run time. The Wi-Fi portal saves mirror mode and tank capacity. The default is 54 L. While stopped, the fuel-pump icon shows the estimated liters needed to fill the tank when a valid fuel level is available.
+
+The sketch includes `supermini_hud2/lv_conf.h` with a 48 KiB LVGL heap. For Arduino IDE builds, use the same file beside the installed `lvgl` library directory so that the library and sketch use one configuration.
 
 > [!NOTE]
 > ### A reworked version of [supermini_hud](../HUD-Audi-A4-B9-MLB-Evo-ESP32-S3-SuperMini-LCD-2.79-NV3007-BLE)
@@ -20,18 +30,18 @@ A HUD for the Audi A4 B9 (MLB-Evo, MQB signals also supported) on an ESP32-S3 Su
 
 ## Screenshots
 
-All frames below are rendered by the firmware's own screen code (`hud_mockup.c`) from real CAN logs of a drive (see the [simulator](tools/hud_sim_win/README_EN.md)).
+SuperMini2 1.6.2 frames at the native **428×142 px** resolution. The firmware renderer produced these frames in the [simulator](tools/hud_sim_win/README_EN.md) using demo data.
 
 | | |
 |---|---|
-| ![street](docs/screens/01_street_and_arrow.png) | ![turn](docs/screens/02_turn_blinker.png) |
-| Street name above the maneuver arrow, distance, speed, speed-limit sign | Turn right after 10 m, turn-signal indicator |
-| ![camera](docs/screens/03_camera_alert.png) | ![doors](docs/screens/04_doors_open.png) |
-| Speed camera 40 m ahead (limit 80), ACC lane view | Open door (car stands) |
-| ![acc](docs/screens/05_acc_second_maneuver.png) | ![camacc](docs/screens/06_camera_acc.png) |
-| ACC set speed 120, "then turn right" preview next to the distance | Camera 300 m ahead while navigating |
-| ![navacc](docs/screens/07_nav_acc_limit.png) | |
-| Navigation + ACC, set speed 80 | |
+| ![MKAD, 100 km/h speed limit and the next-maneuver arrow](docs/screens/v162_nav.png) | ![Right turn in 100 m with lane guidance](docs/screens/v162_turn_lanes.png) |
+| MKAD, 100 km/h speed limit and the next-maneuver arrow | Right turn in 100 m with lane guidance |
+| ![Roundabout in 150 m](docs/screens/v162_roundabout.png) | ![Camera in 160 m, 80 km/h limit](docs/screens/v162_camera.png) |
+| Roundabout in 150 m | Camera in 160 m, 80 km/h limit |
+| ![Side Assist in gradient mode](docs/screens/v162_swa_gradient.png) | ![The same Side Assist alert in triangle mode](docs/screens/v162_swa_triangles.png) |
+| Side Assist in gradient mode | The same Side Assist alert in triangle mode |
+| ![Open door and +32 L refill estimate while stopped](docs/screens/v162_doors_refill.png) | ![Mirror mode for windshield reflection](docs/screens/v162_mirror.png) |
+| Open door and +32 L refill estimate while stopped | Mirror mode for windshield reflection |
 
 ## Photo
 

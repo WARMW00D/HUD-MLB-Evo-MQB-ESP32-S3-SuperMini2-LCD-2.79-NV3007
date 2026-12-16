@@ -35,6 +35,8 @@ void    hud_set_street(bool on);       /* название улицы над с�
 bool    hud_get_street(void);
 
 
+void hud_set_swa_gradient(bool enabled);
+void hud_set_tank_liters(uint8_t liters);
 #ifdef __cplusplus
 }
 #endif
